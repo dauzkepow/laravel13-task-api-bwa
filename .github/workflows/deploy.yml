@@ -1,0 +1,42 @@
+name: Deploy Laravel API to VPS
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploying code via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          port: ${{ secrets.VPS_PORT }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            cd /var/www/taskapi
+
+            # 1. Tarik kode terbaru dari GitHub
+            git pull origin main
+
+            # 2. Update dependency vendor jika ada perubahan composer.json
+            docker compose -f docker-compose.prod.yml exec --user 1000:1000 app composer install --optimize-autoloader --no-dev
+
+            # 3. Jalankan migrasi database otomatis
+            docker compose -f docker-compose.prod.yml exec --user 1000:1000 app php artisan migrate --force
+
+            # 4. Clear & re-cache konfigurasi Laravel
+            docker compose -f docker-compose.prod.yml exec --user 1000:1000 app php artisan optimize
+
+            # 5. Restart server
+            #docker compose -f docker-compose.prod.yml restart
+
+            # 6. Restart Nginx
+            #sudo systemctl restart nginx
+
+            # 7. Restart PHP-FPM
+            #sudo systemctl restart php-fpm
